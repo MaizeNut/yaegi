@@ -214,6 +214,11 @@ func (s *scope) add(typ *itype) (index int) {
 	if typ == nil {
 		log.Panic("nil type")
 	}
+	if typ.incomplete {
+		index = len(s.types)
+		s.types = append(s.types, emptyInterfaceType)
+		return
+	}
 	index = len(s.types)
 	t := typ.frameType()
 	if t == nil {

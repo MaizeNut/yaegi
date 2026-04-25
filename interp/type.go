@@ -426,6 +426,9 @@ func nodeType2(interp *Interpreter, sc *scope, n *node, seen []*node) (t *itype,
 		if err != nil {
 			return nil, err
 		}
+		if val == nil {
+			return nil, n.cfgErrorf("nil type in pointer expression")
+		}
 		t = ptrOf(val, withNode(n), withScope(sc))
 		t.incomplete = val.incomplete
 
@@ -435,6 +438,9 @@ func nodeType2(interp *Interpreter, sc *scope, n *node, seen []*node) (t *itype,
 			val, err := nodeType2(interp, sc, c0, seen)
 			if err != nil {
 				return nil, err
+			}
+			if val == nil {
+				return nil, n.cfgErrorf("nil type in slice type")
 			}
 			t = sliceOf(val, withNode(n), withScope(sc))
 			t.incomplete = val.incomplete
@@ -508,6 +514,9 @@ func nodeType2(interp *Interpreter, sc *scope, n *node, seen []*node) (t *itype,
 		if err != nil {
 			return nil, err
 		}
+		if val == nil {
+			return nil, n.cfgErrorf("nil type in array element type")
+		}
 		t = arrayOf(val, length, withNode(n), withScope(sc))
 		t.incomplete = incomplete || val.incomplete
 
@@ -579,8 +588,10 @@ func nodeType2(interp *Interpreter, sc *scope, n *node, seen []*node) (t *itype,
 		if t.untyped && !isShiftNode(n) {
 			var t1 *itype
 			t1, err = nodeType2(interp, sc, n.child[1], seen)
-			if !(t1.untyped && isInt(t1.TypeOf()) && isFloat(t.TypeOf())) {
-				t = t1
+			if t1 != nil {
+				if !(t1.untyped && isInt(t1.TypeOf()) && isFloat(t.TypeOf())) {
+					t = t1
+				}
 			}
 		}
 
@@ -667,6 +678,12 @@ func nodeType2(interp *Interpreter, sc *scope, n *node, seen []*node) (t *itype,
 				t, err = nodeType2(interp, sc, n.child[1], seen)
 			case bltnNew:
 				t, err = nodeType2(interp, sc, n.child[1], seen)
+				if err != nil {
+					return nil, err
+				}
+				if t == nil {
+					return nil, n.cfgErrorf("nil type in new expression")
+				}
 				incomplete := t.incomplete
 				t = ptrOf(t, withScope(sc))
 				t.incomplete = incomplete
@@ -709,6 +726,9 @@ func nodeType2(interp *Interpreter, sc *scope, n *node, seen []*node) (t *itype,
 		if err != nil {
 			return nil, err
 		}
+		if val == nil {
+			return nil, n.cfgErrorf("nil type in channel type")
+		}
 		t = chanOf(val, dir, withNode(n), withScope(sc))
 		t.incomplete = val.incomplete
 
@@ -716,6 +736,9 @@ func nodeType2(interp *Interpreter, sc *scope, n *node, seen []*node) (t *itype,
 		val, err := nodeType2(interp, sc, n.child[0], seen)
 		if err != nil {
 			return nil, err
+		}
+		if val == nil {
+			return nil, n.cfgErrorf("nil type in variadic type")
 		}
 		t = variadicOf(val, withNode(n), withScope(sc))
 		t.incomplete = t.val.incomplete
@@ -733,6 +756,9 @@ func nodeType2(interp *Interpreter, sc *scope, n *node, seen []*node) (t *itype,
 			if err != nil {
 				return nil, err
 			}
+			if typ == nil {
+				return nil, n.cfgErrorf("nil type in type parameter")
+			}
 			for _, c := range arg.child[:cl] {
 				sc.sym[c.ident] = &symbol{index: -1, kind: varTypeSym, typ: typ}
 			}
@@ -747,8 +773,10 @@ func nodeType2(interp *Interpreter, sc *scope, n *node, seen []*node) (t *itype,
 			if err != nil {
 				return nil, err
 			}
+			if typ == nil {
+				return nil, n.cfgErrorf("nil type in input parameter")
+			}
 			args = append(args, typ)
-			// Several arguments may be factorized on the same field type.
 			for i := 1; i < cl; i++ {
 				args = append(args, typ)
 			}
@@ -764,8 +792,10 @@ func nodeType2(interp *Interpreter, sc *scope, n *node, seen []*node) (t *itype,
 				if err != nil {
 					return nil, err
 				}
+				if typ == nil {
+					return nil, n.cfgErrorf("nil type in return value")
+				}
 				rets = append(rets, typ)
-				// Several arguments may be factorized on the same field type.
 				for i := 1; i < cl; i++ {
 					rets = append(rets, typ)
 				}
@@ -848,6 +878,9 @@ func nodeType2(interp *Interpreter, sc *scope, n *node, seen []*node) (t *itype,
 			if err != nil {
 				return nil, err
 			}
+			if t == nil {
+				return nil, n.cfgErrorf("failed to generate type %s", name)
+			}
 		}
 
 	case indexListExpr:
@@ -896,6 +929,12 @@ func nodeType2(interp *Interpreter, sc *scope, n *node, seen []*node) (t *itype,
 		}
 		// A generic type is being instantiated. Generate it.
 		t, err = genType(interp, sc, name, lt, types, seen)
+		if err != nil {
+			return nil, err
+		}
+		if t == nil {
+			return nil, n.cfgErrorf("failed to generate type %s", name)
+		}
 
 	case interfaceType:
 		if sname := typeName(n); sname != "" {
@@ -921,6 +960,10 @@ func nodeType2(interp *Interpreter, sc *scope, n *node, seen []*node) (t *itype,
 				if err != nil {
 					return nil, err
 				}
+				if typ == nil {
+					incomplete = true
+					continue
+				}
 				incomplete = incomplete || typ.incomplete
 				if typ.cat == constraintT {
 					constraint = append(constraint, typ.constraint...)
@@ -933,6 +976,10 @@ func nodeType2(interp *Interpreter, sc *scope, n *node, seen []*node) (t *itype,
 			typ, err := nodeType2(interp, sc, c.child[1], seen)
 			if err != nil {
 				return nil, err
+			}
+			if typ == nil {
+				incomplete = true
+				continue
 			}
 			fields = append(fields, structField{name: c0.ident, typ: typ})
 			incomplete = incomplete || typ.incomplete
@@ -948,9 +995,15 @@ func nodeType2(interp *Interpreter, sc *scope, n *node, seen []*node) (t *itype,
 		if err != nil {
 			return nil, err
 		}
+		if key == nil {
+			return nil, n.cfgErrorf("nil type in map key type")
+		}
 		val, err := nodeType2(interp, sc, n.child[1], seen)
 		if err != nil {
 			return nil, err
+		}
+		if val == nil {
+			return nil, n.cfgErrorf("nil type in map value type")
 		}
 		t = mapOf(key, val, withNode(n), withScope(sc))
 		t.incomplete = key.incomplete || val.incomplete
@@ -969,13 +1022,12 @@ func nodeType2(interp *Interpreter, sc *scope, n *node, seen []*node) (t *itype,
 			lt = findPackageType(interp, sc, n.child[0])
 		}
 		if lt == nil {
-			// No package was found or we are not in a field expression, we are looking for a variable.
 			if lt, err = nodeType2(interp, sc, n.child[0], seen); err != nil {
 				return nil, err
 			}
 		}
 
-		if lt.incomplete {
+		if lt == nil || lt.incomplete {
 			break
 		}
 		name := n.child[1].ident
@@ -1059,6 +1111,10 @@ func nodeType2(interp *Interpreter, sc *scope, n *node, seen []*node) (t *itype,
 				if err != nil {
 					return nil, err
 				}
+				if typ == nil {
+					incomplete = true
+					continue
+				}
 				fields = append(fields, structField{name: fieldName(c.child[0]), embed: true, typ: typ})
 				incomplete = incomplete || typ.incomplete
 			case len(c.child) == 2 && c.child[1].kind == basicLit:
@@ -1066,6 +1122,10 @@ func nodeType2(interp *Interpreter, sc *scope, n *node, seen []*node) (t *itype,
 				typ, err := nodeType2(interp, sc, c.child[0], seen)
 				if err != nil {
 					return nil, err
+				}
+				if typ == nil {
+					incomplete = true
+					continue
 				}
 				fields = append(fields, structField{name: fieldName(c.child[0]), embed: true, typ: typ, tag: tag})
 				incomplete = incomplete || typ.incomplete
@@ -1079,6 +1139,10 @@ func nodeType2(interp *Interpreter, sc *scope, n *node, seen []*node) (t *itype,
 				typ, err := nodeType2(interp, sc, c.child[l-1], seen)
 				if err != nil {
 					return nil, err
+				}
+				if typ == nil {
+					incomplete = true
+					continue
 				}
 				incomplete = incomplete || typ.incomplete
 				for _, d := range c.child[:l-1] {
@@ -1128,7 +1192,6 @@ func nodeType2(interp *Interpreter, sc *scope, n *node, seen []*node) (t *itype,
 }
 
 func genType(interp *Interpreter, sc *scope, name string, lt *itype, types []*itype, seen []*node) (t *itype, err error) {
-	// A generic type is being instantiated. Generate it.
 	g, _, err := genAST(sc, lt.node.anc, types)
 	if err != nil {
 		return nil, err
@@ -1137,16 +1200,20 @@ func genType(interp *Interpreter, sc *scope, name string, lt *itype, types []*it
 	if err != nil {
 		return nil, err
 	}
+	if t == nil {
+		return nil, g.lastChild().cfgErrorf("failed to resolve generated type %s", name)
+	}
 	lt.instance = append(lt.instance, t)
-	// Add generated symbol in the scope of generic source and user.
 	sc.sym[name] = &symbol{index: -1, kind: typeSym, typ: t, node: g}
 	if lt.scope.sym[name] == nil {
 		lt.scope.sym[name] = sc.sym[name]
 	}
 
-	for _, nod := range lt.method {
-		if err := genMethod(interp, sc, t, nod, types); err != nil {
-			return nil, err
+	if !t.incomplete {
+		for _, nod := range lt.method {
+			if err := genMethod(interp, sc, t, nod, types); err != nil {
+				return nil, err
+			}
 		}
 	}
 	return t, err
